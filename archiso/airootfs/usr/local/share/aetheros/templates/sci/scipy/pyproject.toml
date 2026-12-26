@@ -1,0 +1,13 @@
+[project]
+name = "__PROJECT_NAME__"
+version = "0.1.0"
+description = "Scientific computing workspace (uv)"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy",
+    "scipy",
+    "polars",
+    "matplotlib",
+    "scikit-learn",
+    "jupyterlab",
+]

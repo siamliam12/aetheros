@@ -1,0 +1,30 @@
+* {
+    font-family: "Inter", "JetBrainsMono Nerd Font", sans-serif;
+    color: #e6ecf5;
+}
+
+.control-center {
+    background: rgba(22, 26, 38, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 16px;
+    padding: 12px;
+}
+
+.notification {
+    background: rgba(26, 31, 46, 0.90);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 14px;
+    margin: 6px;
+}
+
+.widget-title > button {
+    background: rgba(125, 196, 228, 0.16);
+    color: #7dc4e4;
+    border-radius: 8px;
+    padding: 3px 10px;
+}
+
+scale trough highlight {
+    background: #7dc4e4;
+    border-radius: 99px;
+}

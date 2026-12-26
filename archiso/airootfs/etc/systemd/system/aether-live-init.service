@@ -1,0 +1,14 @@
+[Unit]
+Description=AetherOS Live Session One-Shot Initialization
+ConditionPathExists=!/var/lib/aetheros/.live-initialized
+ConditionKernelCommandLine=archisobasedir
+Before=greetd.service display-manager.service
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/root/customize_airootfs.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

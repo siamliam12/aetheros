@@ -1,0 +1,16 @@
+* text=auto eol=lf
+*.sh text eol=lf
+*.kdl text eol=lf
+*.conf text eol=lf
+*.json text eol=lf
+*.jsonc text eol=lf
+*.toml text eol=lf
+*.ini text eol=lf
+*.css text eol=lf
+*.lua text eol=lf
+*.env text eol=lf
+*.svg text eol=lf
+*.x86_64 text eol=lf
+archiso/airootfs/usr/local/bin/* text eol=lf
+archiso/airootfs/etc/skel/.zshrc text eol=lf
+archiso/airootfs/etc/skel/.tmux.conf text eol=lf

@@ -1,0 +1,322 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# aether-install: Interactive gum TUI installer for AetherOS
+# Modes:
+#   1. Full Disk (Primary OS)  — 512 MiB EFI (FAT32) + optional LUKS2 + Btrfs (zstd:3) + Snapper
+#   2. Dual-Boot (Existing EFI) — reuses existing EFI partition WITHOUT formatting (safe for Windows!)
+# Installs dual kernels: linux-zen (default) + linux-lts (fallback) via systemd-boot.
+
+if [[ "${EUID}" -ne 0 ]]; then
+    echo "ERROR: Please run as root: sudo aether-install" >&2
+    exit 1
+fi
+
+if ! [[ -d /sys/firmware/efi/efivars ]]; then
+    echo "ERROR: UEFI boot required for systemd-boot installation." >&2
+    exit 1
+fi
+
+DISTRO_NAME="__DISTRO_NAME__"
+DEFAULT_HOST="__HOSTNAME_DEFAULT__"
+DEFAULT_USER="__DEFAULT_USER__"
+TARGET_MNT="/mnt/aether-install"
+
+gum style --border rounded --padding "0 2" --border-foreground "#7dc4e4" \
+    "${DISTRO_NAME} Installer" \
+    "Btrfs (zstd) · Snapper · Dual Kernels (zen + lts) · Dual-Boot & LUKS2"
+
+MODE="$(gum choose --header="Select installation mode:" \
+    "Full Disk (Erase entire drive — primary OS)" \
+    "Dual-Boot (Reuse existing EFI + pick root partition — preserves Windows)")"
+
+TARGET_DISK=""
+PART_EFI=""
+PART_ROOT=""
+FORMAT_EFI=0
+
+if [[ "${MODE}" == Full\ Disk* ]]; then
+    # Use $NF so spaces inside drive MODEL names never break column parsing
+    mapfile -t DISKS < <(lsblk -dpno NAME,SIZE,MODEL,TYPE | awk '$NF=="disk" {print $0}')
+    if [[ ${#DISKS[@]} -eq 0 ]]; then
+        echo "ERROR: No disks detected." >&2
+        exit 1
+    fi
+
+    DISK_LINE="$(printf '%s\n' "${DISKS[@]}" | gum choose --header="Select target disk (ALL DATA WILL BE ERASED):")"
+    TARGET_DISK="$(awk '{print $1}' <<<"${DISK_LINE}")"
+
+    gum confirm --default=false "ERASE ALL DATA on ${TARGET_DISK} (${DISK_LINE})?" || {
+        echo "Aborted safely."
+        exit 0
+    }
+
+    if [[ "${TARGET_DISK}" =~ [0-9]$ ]]; then
+        PART_EFI="${TARGET_DISK}p1"
+        PART_ROOT="${TARGET_DISK}p2"
+    else
+        PART_EFI="${TARGET_DISK}1"
+        PART_ROOT="${TARGET_DISK}2"
+    fi
+    FORMAT_EFI=1
+else
+    # Dual-boot mode: user picks existing EFI partition (NOT formatted) and empty target root partition
+    mapfile -t PARTS < <(lsblk -pno NAME,SIZE,FSTYPE,PARTTYPENAME,TYPE | awk '$NF=="part" {print $0}')
+    if [[ ${#PARTS[@]} -lt 2 ]]; then
+        echo "ERROR: At least two partitions (existing EFI + target root) are required for dual-boot." >&2
+        echo "       Shrink Windows first from Disk Management to leave unallocated space, then create a Linux partition." >&2
+        exit 1
+    fi
+
+    EFI_LINE="$(printf '%s\n' "${PARTS[@]}" | gum choose --header="Select EXISTING EFI System Partition (will NOT be formatted):")"
+    PART_EFI="$(awk '{print $1}' <<<"${EFI_LINE}")"
+
+    ROOT_LINE="$(printf '%s\n' "${PARTS[@]}" | gum choose --header="Select TARGET root partition (WILL BE FORMATTED as Btrfs):")"
+    PART_ROOT="$(awk '{print $1}' <<<"${ROOT_LINE}")"
+
+    if [[ "${PART_EFI}" == "${PART_ROOT}" ]]; then
+        echo "ERROR: EFI and root partitions must be different." >&2
+        exit 1
+    fi
+
+    TARGET_DISK="/dev/$(lsblk -no PKNAME "${PART_ROOT}" | head -n1)"
+    gum confirm --default=false "Reuse EFI ${PART_EFI} (untouched) and FORMAT ${PART_ROOT} as Btrfs?" || {
+        echo "Aborted safely."
+        exit 0
+    }
+    FORMAT_EFI=0
+fi
+
+# 2. Gather install options
+HOSTNAME="$(gum input --header="Hostname:" --value="${DEFAULT_HOST}")"
+USERNAME="$(gum input --header="Primary username:" --value="${DEFAULT_USER}")"
+USER_PASS="$(gum input --password --header="Password for ${USERNAME} (and root):")"
+USER_PASS2="$(gum input --password --header="Confirm password:")"
+if [[ -z "${USER_PASS}" || "${USER_PASS}" != "${USER_PASS2}" ]]; then
+    echo "ERROR: Passwords empty or do not match." >&2
+    exit 1
+fi
+
+TIMEZONE="$(gum input --header="Timezone (e.g. America/Chicago, UTC):" --value="America/Chicago")"
+USE_LUKS=0
+LUKS_PASS=""
+if gum confirm --default=false "Enable LUKS2 full-disk encryption on root partition?"; then
+    USE_LUKS=1
+    LUKS_PASS="$(gum input --password --header="LUKS2 disk encryption passphrase:")"
+    LUKS_PASS2="$(gum input --password --header="Confirm LUKS2 passphrase:")"
+    if [[ -z "${LUKS_PASS}" || "${LUKS_PASS}" != "${LUKS_PASS2}" ]]; then
+        echo "ERROR: Passphrases empty or do not match." >&2
+        exit 1
+    fi
+fi
+
+# 3. Partition disk (Full Disk mode only)
+if [[ "${FORMAT_EFI}" -eq 1 ]]; then
+    echo "[install] Partitioning ${TARGET_DISK}..."
+    wipefs -af "${TARGET_DISK}"
+    sgdisk -Z "${TARGET_DISK}"
+    sgdisk -n 1:0:+512M -t 1:ef00 -c 1:"EFI" "${TARGET_DISK}"
+    sgdisk -n 2:0:0     -t 2:8300 -c 2:"AETHER_ROOT" "${TARGET_DISK}"
+    partprobe "${TARGET_DISK}"
+    udevadm settle || sleep 1
+    mkfs.fat -F32 -n EFI "${PART_EFI}"
+else
+    echo "[install] Dual-boot mode: preserving existing EFI partition ${PART_EFI}."
+fi
+
+# 4. Optional LUKS2 container
+ROOT_DEV="${PART_ROOT}"
+if [[ "${USE_LUKS}" -eq 1 ]]; then
+    echo "[install] Formatting LUKS2 container on ${PART_ROOT}..."
+    printf '%s' "${LUKS_PASS}" | cryptsetup luksFormat --type luks2 --pbkdf argon2id --batch-mode "${PART_ROOT}" -
+    printf '%s' "${LUKS_PASS}" | cryptsetup open "${PART_ROOT}" cryptroot -
+    ROOT_DEV="/dev/mapper/cryptroot"
+fi
+
+# 5. Btrfs filesystem & subvolumes (explicit -t btrfs avoids stale udev ext4 cache)
+echo "[install] Creating Btrfs filesystem and subvolumes on ${ROOT_DEV}..."
+mkfs.btrfs -f -L AETHER_ROOT "${ROOT_DEV}"
+udevadm settle || sleep 1
+
+mkdir -p "${TARGET_MNT}"
+mount -t btrfs "${ROOT_DEV}" "${TARGET_MNT}"
+btrfs subvolume create "${TARGET_MNT}/@"
+btrfs subvolume create "${TARGET_MNT}/@home"
+btrfs subvolume create "${TARGET_MNT}/@log"
+btrfs subvolume create "${TARGET_MNT}/@pkg"
+btrfs subvolume create "${TARGET_MNT}/@snapshots"
+umount "${TARGET_MNT}"
+
+# Auto-detect SSD vs HDD for optimal Btrfs mount options
+ROTA="$(lsblk -dno ROTA "${TARGET_DISK}" 2>/dev/null | tr -d ' ' || echo 0)"
+if [[ "${ROTA}" == "0" ]]; then
+    BTRFS_OPTS="noatime,compress=zstd:3,ssd,discard=async,space_cache=v2"
+else
+    BTRFS_OPTS="noatime,compress=zstd:3,space_cache=v2"
+fi
+
+mount -t btrfs -o "subvol=@,${BTRFS_OPTS}" "${ROOT_DEV}" "${TARGET_MNT}"
+mkdir -p "${TARGET_MNT}"/{boot,home,.snapshots,var/log,var/cache/pacman/pkg}
+mount -t btrfs -o "subvol=@home,${BTRFS_OPTS}" "${ROOT_DEV}" "${TARGET_MNT}/home"
+mount -t btrfs -o "subvol=@log,${BTRFS_OPTS}" "${ROOT_DEV}" "${TARGET_MNT}/var/log"
+mount -t btrfs -o "subvol=@pkg,${BTRFS_OPTS}" "${ROOT_DEV}" "${TARGET_MNT}/var/cache/pacman/pkg"
+mount -t btrfs -o "subvol=@snapshots,${BTRFS_OPTS}" "${ROOT_DEV}" "${TARGET_MNT}/.snapshots"
+
+# 6. Copy clean live rootfs image BEFORE mounting FAT32 /boot (avoids vfat cp -a ownership errors)
+SRC_ROOT="/"
+if [[ -d /run/archiso/airootfs/usr ]]; then
+    SRC_ROOT="/run/archiso/airootfs"
+fi
+
+echo "[install] Copying system files from ${SRC_ROOT} (this may take a few minutes)..."
+if [[ "${SRC_ROOT}" == "/run/archiso/airootfs" ]]; then
+    cp -a "${SRC_ROOT}/." "${TARGET_MNT}/"
+else
+    cp -a --one-file-system / "${TARGET_MNT}/"
+fi
+
+# Mount FAT32 EFI partition at /boot AFTER copying rootfs
+rm -rf "${TARGET_MNT}/boot/"*
+mount "${PART_EFI}" "${TARGET_MNT}/boot"
+
+# Copy kernels directly from /usr/lib/modules/*/vmlinuz (works even if /run/archiso/bootmnt is unmounted)
+for kpath in "${TARGET_MNT}"/usr/lib/modules/*/vmlinuz; do
+    [[ -f "${kpath}" ]] || continue
+    kdir="$(basename "$(dirname "${kpath}")")"
+    case "${kdir}" in
+        *zen*) cp -f "${kpath}" "${TARGET_MNT}/boot/vmlinuz-linux-zen" ;;
+        *lts*) cp -f "${kpath}" "${TARGET_MNT}/boot/vmlinuz-linux-lts" ;;
+    esac
+done
+
+# Ensure live-only hooks & passwordless sudo are removed on installed system
+rm -f "${TARGET_MNT}/etc/sudoers.d/99-live-nopasswd"
+rm -f "${TARGET_MNT}/etc/systemd/system/multi-user.target.wants/aether-live-init.service"
+rm -f "${TARGET_MNT}/etc/systemd/system/aether-live-init.service"
+rm -f "${TARGET_MNT}/etc/mkinitcpio.conf.d/archiso.conf"
+rm -f "${TARGET_MNT}/var/lib/aetheros/.live-initialized"
+
+# Restore standard non-archiso mkinitcpio presets
+cat > "${TARGET_MNT}/etc/mkinitcpio.d/linux-zen.preset" <<'EOF'
+ALL_config="/etc/mkinitcpio.conf"
+ALL_kver="/boot/vmlinuz-linux-zen"
+PRESETS=('default')
+default_image="/boot/initramfs-linux-zen.img"
+EOF
+
+cat > "${TARGET_MNT}/etc/mkinitcpio.d/linux-lts.preset" <<'EOF'
+ALL_config="/etc/mkinitcpio.conf"
+ALL_kver="/boot/vmlinuz-linux-lts"
+PRESETS=('default')
+default_image="/boot/initramfs-linux-lts.img"
+EOF
+
+# Configure mkinitcpio hooks for installed drive + optional LUKS2
+if [[ "${USE_LUKS}" -eq 1 ]]; then
+    HOOKS_LINE="HOOKS=(base systemd autodetect microcode modconf kms keyboard sd-vconsole block sd-encrypt filesystems fsck)"
+else
+    HOOKS_LINE="HOOKS=(base systemd autodetect microcode modconf kms keyboard sd-vconsole block filesystems fsck)"
+fi
+echo "${HOOKS_LINE}" > "${TARGET_MNT}/etc/mkinitcpio.conf.d/10-aether-ssd.conf"
+
+# 7. Generate fstab & system identity
+genfstab -U "${TARGET_MNT}" > "${TARGET_MNT}/etc/fstab"
+echo "${HOSTNAME}" > "${TARGET_MNT}/etc/hostname"
+cat > "${TARGET_MNT}/etc/hosts" <<EOF
+127.0.0.1   localhost
+::1         localhost
+127.0.1.1   ${HOSTNAME}.localdomain ${HOSTNAME}
+EOF
+
+ROOT_UUID="$(blkid -s UUID -o value "${ROOT_DEV}")"
+LUKS_UUID=""
+if [[ "${USE_LUKS}" -eq 1 ]]; then
+    LUKS_UUID="$(blkid -s UUID -o value "${PART_ROOT}")"
+    BOOT_OPTS="rd.luks.name=${LUKS_UUID}=cryptroot root=/dev/mapper/cryptroot rootflags=subvol=@ rw quiet"
+else
+    BOOT_OPTS="root=UUID=${ROOT_UUID} rootflags=subvol=@ rw quiet"
+fi
+
+# 8. Finalize installed system in chroot
+ENABLE_SVCS="NetworkManager bluetooth acpid greetd systemd-timesyncd fstrim.timer"
+if [[ -f "${TARGET_MNT}/usr/lib/systemd/system/vmtoolsd.service" ]]; then
+    ENABLE_SVCS="${ENABLE_SVCS} vmtoolsd vmware-vmblock-fuse"
+else
+    ENABLE_SVCS="${ENABLE_SVCS} tlp"
+fi
+
+echo "[install] Finalizing system configuration in chroot..."
+arch-chroot "${TARGET_MNT}" /bin/bash -euo pipefail -c "
+    ln -sf /usr/share/zoneinfo/${TIMEZONE} /etc/localtime
+    hwclock --systohc
+    locale-gen
+    if ! id '${USERNAME}' >/dev/null 2>&1; then
+        useradd -m -G wheel,video,audio,input,kvm,storage -s /usr/bin/zsh '${USERNAME}'
+    fi
+    chown -R '${USERNAME}:${USERNAME}' '/home/${USERNAME}'
+    pacman-key --init || true
+    pacman-key --populate archlinux || true
+    mkinitcpio -P
+    bootctl install
+    systemctl enable ${ENABLE_SVCS}
+"
+printf '%s:%s\nroot:%s\n' "${USERNAME}" "${USER_PASS}" "${USER_PASS}" | arch-chroot "${TARGET_MNT}" chpasswd
+
+# 9. Configure systemd-boot entries (automatically detects Windows Boot Manager on same EFI!)
+mkdir -p "${TARGET_MNT}/boot/loader/entries"
+cat > "${TARGET_MNT}/boot/loader/loader.conf" <<'EOF'
+default  aetheros-zen.conf
+timeout  5
+console-mode max
+editor   no
+EOF
+
+cat > "${TARGET_MNT}/boot/loader/entries/aetheros-zen.conf" <<EOF
+title   ${DISTRO_NAME} (linux-zen — default)
+linux   /vmlinuz-linux-zen
+initrd  /initramfs-linux-zen.img
+options ${BOOT_OPTS}
+EOF
+
+cat > "${TARGET_MNT}/boot/loader/entries/aetheros-lts.conf" <<EOF
+title   ${DISTRO_NAME} (linux-lts — fallback)
+linux   /vmlinuz-linux-lts
+initrd  /initramfs-linux-lts.img
+options ${BOOT_OPTS}
+EOF
+
+# 10. Configure Snapper root config
+mkdir -p "${TARGET_MNT}/etc/snapper/configs"
+cat > "${TARGET_MNT}/etc/snapper/configs/root" <<'EOF'
+SUBVOLUME="/"
+FSTYPE="btrfs"
+ALLOW_GROUPS="wheel"
+TIMELINE_CREATE="yes"
+TIMELINE_CLEANUP="yes"
+TIMELINE_LIMIT_HOURLY="5"
+TIMELINE_LIMIT_DAILY="7"
+TIMELINE_LIMIT_WEEKLY="4"
+TIMELINE_LIMIT_MONTHLY="3"
+TIMELINE_LIMIT_YEARLY="0"
+NUMBER_CLEANUP="yes"
+NUMBER_LIMIT="15"
+NUMBER_LIMIT_IMPORTANT="5"
+EOF
+
+if [[ -f "${TARGET_MNT}/etc/conf.d/snapper" ]]; then
+    sed -i 's/^SNAPPER_CONFIGS=.*/SNAPPER_CONFIGS="root"/' "${TARGET_MNT}/etc/conf.d/snapper"
+fi
+arch-chroot "${TARGET_MNT}" systemctl enable snapper-timeline.timer snapper-cleanup.timer || true
+
+sync
+gum style --border rounded --padding "0 2" --border-foreground "#a6e3a1" \
+    "Installation complete!" \
+    "Mode: $([[ ${FORMAT_EFI} -eq 1 ]] && echo 'Full Disk' || echo 'Dual-Boot (EFI preserved)')" \
+    "Kernel default: linux-zen  |  Fallback: linux-lts" \
+    "Filesystem: Btrfs (zstd:3) + Snapper  |  LUKS2: $([[ ${USE_LUKS} -eq 1 ]] && echo YES || echo NO)"
+
+if gum confirm "Unmount and reboot now?"; then
+    umount -R "${TARGET_MNT}"
+    [[ "${USE_LUKS}" -eq 1 ]] && cryptsetup close cryptroot
+    systemctl reboot
+fi

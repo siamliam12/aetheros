@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# aether-sci: Scaffold lean, reproducible scientific computing & ML projects
+# using uv or pixi (avoids polluting system Python / PEP 668 conflicts).
+
+TEMPLATES_DIR="/usr/local/share/aetheros/templates/sci"
+
+usage() {
+    cat <<'EOF'
+Usage:
+  aether-sci list
+  aether-sci new <template> <target-dir>
+
+Templates:
+  scipy         NumPy, SciPy, Polars, Matplotlib, scikit-learn, JupyterLab (uv)
+  pytorch-cpu   CPU-only PyTorch + NumPy + Matplotlib + JupyterLab (uv, no CUDA bloat)
+  jax-cpu       JAX (CPU) + NumPy + SciPy + Matplotlib (uv)
+  pixi          Mixed C++/Fortran/Python scientific workspace (pixi/conda-forge)
+EOF
+}
+
+if [[ $# -lt 1 ]]; then
+    usage
+    exit 1
+fi
+
+case "$1" in
+    list)
+        echo "Available templates:"
+        echo "  scipy         - SciPy / Polars / scikit-learn / JupyterLab (uv)"
+        echo "  pytorch-cpu   - CPU-only PyTorch / NumPy / JupyterLab (uv)"
+        echo "  jax-cpu       - JAX CPU / NumPy / SciPy (uv)"
+        echo "  pixi          - Mixed C++/Fortran/Python workspace (pixi)"
+        ;;
+    new)
+        if [[ $# -lt 3 ]]; then
+            usage
+            exit 1
+        fi
+        TPL="$2"
+        DEST="$3"
+        SRC="${TEMPLATES_DIR}/${TPL}"
+        if [[ ! -d "${SRC}" ]]; then
+            echo "ERROR: Unknown template '${TPL}'. Run 'aether-sci list'." >&2
+            exit 1
+        fi
+        mkdir -p "${DEST}"
+        cp -rn "${SRC}/." "${DEST}/"
+        NAME="$(basename "$(realpath "${DEST}")")"
+        if [[ -f "${DEST}/pyproject.toml" ]]; then
+            sed -i "s/__PROJECT_NAME__/${NAME}/g" "${DEST}/pyproject.toml"
+        fi
+        if [[ -f "${DEST}/pixi.toml" ]]; then
+            sed -i "s/__PROJECT_NAME__/${NAME}/g" "${DEST}/pixi.toml"
+        fi
+        echo "[aether-sci] Created '${TPL}' project at ${DEST}"
+        if [[ "${TPL}" == "pixi" ]]; then
+            echo "Next: cd ${DEST} && pixi install"
+        else
+            echo "Next: cd ${DEST} && uv sync && uv run jupyter lab"
+        fi
+        ;;
+    -h|--help)
+        usage
+        ;;
+    *)
+        usage
+        exit 1
+        ;;
+esac

@@ -1,0 +1,6 @@
+[terminal]
+vt = 1
+
+[default_session]
+command = "tuigreet --time --remember --remember-user-session --asterisks --greeting '__DISTRO_NAME__ — __DISTRO_TAGLINE__' --cmd /usr/local/bin/aether-session"
+user = "greeter"

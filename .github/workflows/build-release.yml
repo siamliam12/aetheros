@@ -1,0 +1,82 @@
+name: Build Release ISOs
+
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: "ISO variant to build (live, install, vmware, or all)"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - live
+          - install
+          - vmware
+      offline_themes:
+        description: "Skip WhiteSur GitHub theme download (use adw-gtk3-dark + Papirus)"
+        required: true
+        default: true
+        type: boolean
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [ live, install, vmware ]
+
+    steps:
+      - name: Skip unselected variants (manual dispatch)
+        if: github.event_name == 'workflow_dispatch' && inputs.variant != 'all' && inputs.variant != matrix.variant
+        run: echo "Skipping ${{ matrix.variant }}" && exit 0
+
+      - name: Free host disk space (~25+ GB)
+        if: github.event_name != 'workflow_dispatch' || inputs.variant == 'all' || inputs.variant == matrix.variant
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force || true
+          df -h
+
+      - name: Checkout repository
+        if: github.event_name != 'workflow_dispatch' || inputs.variant == 'all' || inputs.variant == matrix.variant
+        uses: actions/checkout@v4
+
+      - name: Build ${{ matrix.variant }} ISO in Arch Linux container
+        if: github.event_name != 'workflow_dispatch' || inputs.variant == 'all' || inputs.variant == matrix.variant
+        run: |
+          EXTRA=""
+          if [[ "${{ inputs.offline_themes }}" == "true" ]]; then
+            EXTRA="--offline"
+          fi
+          sudo docker run --rm --privileged \
+            -v "${GITHUB_WORKSPACE}:/repo" \
+            -w /repo \
+            archlinux:latest \
+            bash -euo pipefail -c "
+              pacman-key --init
+              pacman-key --populate archlinux
+              pacman -Syu --noconfirm --needed archiso git curl tar imagemagick
+              chmod +x scripts/*.sh archiso/airootfs/usr/local/bin/* archiso/airootfs/root/customize_airootfs.sh
+              ./scripts/build-iso.sh --variant '${{ matrix.variant }}' ${EXTRA}
+              rm -rf work/
+            "
+          ls -lh out/
+
+      - name: Upload ${{ matrix.variant }} artifact
+        if: github.event_name != 'workflow_dispatch' || inputs.variant == 'all' || inputs.variant == matrix.variant
+        uses: actions/upload-artifact@v4
+        with:
+          name: aetheros-${{ matrix.variant }}-iso
+          path: |
+            out/aetheros-${{ matrix.variant }}-*.iso
+            out/aetheros-${{ matrix.variant }}-*.iso.sha256
+          if-no-files-found: error
+          retention-days: 14

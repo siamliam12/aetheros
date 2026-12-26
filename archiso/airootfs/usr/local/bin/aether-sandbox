@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# aether-sandbox: Lightweight isolated execution wrapper for malware analysis & RE
+# Designed for safety + low RAM overhead on 8 GB systems.
+
+usage() {
+    cat <<'EOF'
+Usage:
+  aether-sandbox bwrap [--rw] <sample-dir> [command...]
+      Run a command inside an air-gapped bubblewrap sandbox (no network,
+      isolated PID/IPC/UTS/user namespaces, ephemeral /tmp and $HOME).
+      <sample-dir> is mounted read-only at /sample unless --rw is given.
+
+  aether-sandbox vm-create <disk.qcow2> [size-gb]
+      Create a sparse QCOW2 disk (default 8G) for disposable QEMU analysis VMs.
+
+  aether-sandbox vm-run <disk.qcow2> [--iso boot.iso] [--ram 1024]
+      Boot an air-gapped (-nic none) ephemeral QEMU/KVM micro-VM with -snapshot
+      so EVERY disk write is discarded when the VM closes.
+
+Safety notes:
+  - Always prefer vm-run (hardware virtualization) for untrusted native binaries.
+  - bwrap reduces blast radius for scripts/parsers/static tooling, not kernel exploits.
+EOF
+}
+
+cmd_bwrap() {
+    local mount_mode="--ro-bind"
+    if [[ "${1:-}" == "--rw" ]]; then
+        mount_mode="--bind"
+        shift
+    fi
+    if [[ $# -lt 1 ]]; then
+        usage
+        exit 1
+    fi
+    local sample_dir
+    sample_dir="$(realpath "$1")"
+    shift
+    if [[ ! -d "${sample_dir}" ]]; then
+        echo "ERROR: Directory not found: ${sample_dir}" >&2
+        exit 1
+    fi
+    if ! command -v bwrap >/dev/null 2>&1; then
+        echo "ERROR: bubblewrap (bwrap) not installed." >&2
+        exit 1
+    fi
+
+    local run_cmd=("$@")
+    if [[ ${#run_cmd[@]} -eq 0 ]]; then
+        run_cmd=("/bin/sh")
+    fi
+
+    echo "[aether-sandbox] Entering air-gapped bwrap (${mount_mode} ${sample_dir} -> /sample)"
+    exec bwrap \
+        --unshare-all \
+        --die-with-parent \
+        --new-session \
+        --ro-bind /usr /usr \
+        --symlink usr/lib /lib \
+        --symlink usr/lib /lib64 \
+        --symlink usr/bin /bin \
+        --symlink usr/bin /sbin \
+        --ro-bind-try /etc/ld.so.cache /etc/ld.so.cache \
+        --proc /proc \
+        --dev /dev \
+        --tmpfs /tmp \
+        --tmpfs /home/sandbox \
+        "${mount_mode}" "${sample_dir}" /sample \
+        --setenv HOME /home/sandbox \
+        --setenv PATH /usr/bin:/bin \
+        --setenv PS1 "[sandbox] \w $ " \
+        --chdir /sample \
+        "${run_cmd[@]}"
+}
+
+cmd_vm_create() {
+    if [[ $# -lt 1 ]]; then
+        usage
+        exit 1
+    fi
+    local img="$1"
+    local size="${2:-8}"
+    if [[ -e "${img}" ]]; then
+        echo "ERROR: File already exists: ${img}" >&2
+        exit 1
+    fi
+    qemu-img create -f qcow2 "${img}" "${size}G"
+    echo "[aether-sandbox] Created sparse analysis disk: ${img} (${size}G)"
+}
+
+cmd_vm_run() {
+    if [[ $# -lt 1 ]]; then
+        usage
+        exit 1
+    fi
+    local img="$1"
+    shift
+    local iso=""
+    local ram="1024"
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --iso) iso="$2"; shift 2 ;;
+            --ram) ram="$2"; shift 2 ;;
+            *) echo "Unknown flag: $1" >&2; exit 1 ;;
+        esac
+    done
+    local args=(
+        -machine q35
+        -m "${ram}"
+        -smp 2
+        -drive "file=${img},format=qcow2,if=virtio"
+        -snapshot
+        -nic none
+        -display gtk
+    )
+    if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+        args+=(-enable-kvm -cpu host)
+    else
+        args+=(-cpu max)
+    fi
+    if [[ -n "${iso}" ]]; then
+        args+=(-cdrom "${iso}" -boot order=d)
+    fi
+    echo "[aether-sandbox] Launching air-gapped ephemeral VM (RAM=${ram}M, snapshot=ON)..."
+    exec qemu-system-x86_64 "${args[@]}"
+}
+
+if [[ $# -lt 1 ]]; then
+    usage
+    exit 1
+fi
+
+case "$1" in
+    bwrap)     shift; cmd_bwrap "$@" ;;
+    vm-create) shift; cmd_vm_create "$@" ;;
+    vm-run)    shift; cmd_vm_run "$@" ;;
+    -h|--help) usage ;;
+    *)         usage; exit 1 ;;
+esac

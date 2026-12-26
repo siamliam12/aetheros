@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Concise welcome & quick-reference banner for live session users.
+cat <<'EOF'
+┌──────────────────────────────────────────────────────────────────┐
+│  __DISTRO_NAME__ (__DISTRO_VARIANT__) — __DISTRO_TAGLINE__       │
+├──────────────────────────────────────────────────────────────────┤
+│  Desktop Keys (Win = Windows / Super key)                        │
+│    Win + Space       Spotlight launcher (fuzzel)                 │
+│    Win + Enter       Terminal (kitty)                            │
+│    Win + B           Browser (chromium)                          │
+│    Win + Q           Close window                                │
+│    Win + O           Mission Control overview                    │
+│    Win + Arrows      Focus columns & windows (or H/J/K/L)        │
+│    Win + N           Control Center (swaync)                     │
+│    Win + Ctrl + Q    Lock screen (hyprlock)                      │
+│    Win + Esc         Power menu                                  │
+│                                                                  │
+│  Built-in Helpers                                                │
+│    sudo aether-install        Primary OS / Dual-Boot installer   │
+│    aether-sci --help          uv / pixi ML & science templates   │
+│    aether-sandbox --help      Isolated RE (bwrap / QEMU microVM) │
+│                                                                  │
+│  Live Defaults: user=__DEFAULT_USER__  pass=aether  root=aether  │
+└──────────────────────────────────────────────────────────────────┘
+EOF

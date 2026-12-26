@@ -1,0 +1,2 @@
+# AetherOS live session sudoers rules (aether-install removes 99-live-nopasswd on SSD installs)
+%wheel ALL=(ALL:ALL) ALL

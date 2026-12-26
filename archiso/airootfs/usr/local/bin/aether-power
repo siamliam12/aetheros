@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Minimal macOS-style power menu driven by fuzzel (with CLI fallback)
+OPTIONS="󰌾  Lock\n󰤄  Suspend\n󰍃  Log Out\n󰜉  Reboot\n⏻  Shut Down"
+
+if command -v fuzzel >/dev/null 2>&1 && [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
+    CHOICE="$(printf '%b\n' "${OPTIONS}" | fuzzel --dmenu --prompt='Power  ' --lines=5 --width=24 || true)"
+else
+    CHOICE="$(printf '%b\n' "${OPTIONS}" | gum choose --header="Power Menu" || true)"
+fi
+
+case "${CHOICE}" in
+    *Lock*)      hyprlock ;;
+    *Suspend*)   systemctl suspend ;;
+    *"Log Out"*) niri msg action quit --skip-confirmation ;;
+    *Reboot*)    systemctl reboot ;;
+    *"Shut Down"*) systemctl poweroff ;;
+    *)           exit 0 ;;
+esac

@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Launches Niri session from greetd/tuigreet with clean Wayland & Intel iGPU environment.
+export XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP=niri
+export XDG_SESSION_DESKTOP=niri
+export QT_QPA_PLATFORM="wayland;xcb"
+export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
+export MOZ_ENABLE_WAYLAND=1
+export ELECTRON_OZONE_PLATFORM_HINT=auto
+export LIBVA_DRIVER_NAME=iHD
+
+if [[ -f /etc/aetheros/distro.env ]]; then
+    # shellcheck disable=SC1091
+    source /etc/aetheros/distro.env
+fi
+
+exec niri-session

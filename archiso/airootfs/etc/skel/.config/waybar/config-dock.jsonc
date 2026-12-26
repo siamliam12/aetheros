@@ -1,0 +1,67 @@
+{
+    "name": "dock",
+    "layer": "top",
+    "position": "bottom",
+    "margin-bottom": 10,
+    "height": 50,
+    "spacing": 4,
+    "exclusive": false,
+    "modules-center": [
+        "custom/dock-launcher",
+        "custom/dock-term",
+        "custom/dock-browser",
+        "custom/dock-files",
+        "custom/dock-editor",
+        "custom/dock-sandbox",
+        "custom/dock-sep",
+        "wlr/taskbar",
+        "custom/dock-power"
+    ],
+    "custom/dock-launcher": {
+        "format": "󰍉",
+        "tooltip-format": "Launcher (Mod+Space)",
+        "on-click": "fuzzel"
+    },
+    "custom/dock-term": {
+        "format": "󰆍",
+        "tooltip-format": "Terminal (Win+Enter)",
+        "on-click": "kitty"
+    },
+    "custom/dock-browser": {
+        "format": "󰖟",
+        "tooltip-format": "Browser (Win+B)",
+        "on-click": "chromium"
+    },
+    "custom/dock-files": {
+        "format": "󰉋",
+        "tooltip-format": "Files (Mod+E)",
+        "on-click": "thunar"
+    },
+    "custom/dock-editor": {
+        "format": "",
+        "tooltip-format": "Neovim",
+        "on-click": "kitty -e nvim"
+    },
+    "custom/dock-sandbox": {
+        "format": "󰒃",
+        "tooltip-format": "RE Sandbox Shell",
+        "on-click": "kitty -e zsh -ic 'aether-sandbox --help; exec zsh'"
+    },
+    "custom/dock-sep": {
+        "format": "│",
+        "tooltip": false
+    },
+    "wlr/taskbar": {
+        "format": "{icon}",
+        "icon-size": 24,
+        "spacing": 6,
+        "tooltip-format": "{title}",
+        "on-click": "activate",
+        "on-click-middle": "close"
+    },
+    "custom/dock-power": {
+        "format": "⏻",
+        "tooltip-format": "Power Menu (Mod+Escape)",
+        "on-click": "aether-power"
+    }
+}

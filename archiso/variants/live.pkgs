@@ -1,0 +1,2 @@
+# Extra packages for the Live USB edition (base packages.x86_64 already has full tooling)
+# Keep portable and lightweight for USB & copy-to-RAM workflows.

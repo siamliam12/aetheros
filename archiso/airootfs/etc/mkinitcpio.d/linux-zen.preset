@@ -1,0 +1,5 @@
+# mkinitcpio preset file for linux-zen inside archiso
+ALL_kver="/boot/vmlinuz-linux-zen"
+PRESETS=('archiso')
+archiso_image="/boot/initramfs-linux-zen.img"
+archiso_options="-c /etc/mkinitcpio.conf.d/archiso.conf"

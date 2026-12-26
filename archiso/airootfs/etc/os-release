@@ -1,0 +1,12 @@
+NAME="__DISTRO_NAME__"
+PRETTY_NAME="__DISTRO_NAME__ __DISTRO_VERSION__ (__DISTRO_TAGLINE__)"
+ID=__DISTRO_ID__
+ID_LIKE=arch
+VERSION_ID="__DISTRO_VERSION__"
+BUILD_ID=rolling
+ANSI_COLOR="38;2;125;196;228"
+HOME_URL="__DISTRO_HOME_URL__"
+DOCUMENTATION_URL="https://wiki.archlinux.org/"
+SUPPORT_URL="https://bbs.archlinux.org/"
+BUG_REPORT_URL="__DISTRO_HOME_URL__/issues"
+LOGO=archlinux-logo

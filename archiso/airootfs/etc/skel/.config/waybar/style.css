@@ -1,0 +1,139 @@
+/* AetherOS dark macOS-inspired slate + ice-blue translucent Waybar stylesheet */
+
+* {
+    border: none;
+    border-radius: 0;
+    font-family: "Inter", "JetBrainsMono Nerd Font", sans-serif;
+    font-size: 12.5px;
+    min-height: 0;
+}
+
+/* Top macOS-style menu bar */
+window#waybar.top-bar {
+    background: rgba(20, 24, 34, 0.80);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    color: #e6ecf5;
+}
+
+window#waybar.top-bar #custom-brand {
+    font-weight: 700;
+    color: #7dc4e4;
+    padding: 0 8px 0 10px;
+}
+
+window#waybar.top-bar #window {
+    font-weight: 500;
+    color: rgba(230, 236, 245, 0.88);
+    padding: 0 8px;
+}
+
+window#waybar.top-bar #clock {
+    font-weight: 600;
+    color: #f0f4fa;
+    padding: 0 12px;
+}
+
+window#waybar.top-bar #workspaces button {
+    padding: 0 4px;
+    color: rgba(230, 236, 245, 0.42);
+    background: transparent;
+    transition: color 150ms ease;
+}
+
+window#waybar.top-bar #workspaces button.active {
+    color: #7dc4e4;
+}
+
+window#waybar.top-bar #cpu,
+window#waybar.top-bar #memory,
+window#waybar.top-bar #pulseaudio,
+window#waybar.top-bar #network,
+window#waybar.top-bar #battery,
+window#waybar.top-bar #custom-control {
+    font-family: "Inter", "JetBrainsMono Nerd Font", sans-serif;
+    padding: 0 9px;
+    margin: 3px 0;
+    border-radius: 6px;
+    color: #dde5f2;
+    transition: background 150ms ease;
+}
+
+window#waybar.top-bar #cpu:hover,
+window#waybar.top-bar #memory:hover,
+window#waybar.top-bar #pulseaudio:hover,
+window#waybar.top-bar #network:hover,
+window#waybar.top-bar #custom-control:hover {
+    background: rgba(255, 255, 255, 0.10);
+}
+
+window#waybar.top-bar #battery.warning {
+    color: #f5c26b;
+}
+
+window#waybar.top-bar #battery.critical {
+    color: #f38ba8;
+}
+
+/* Floating macOS-style bottom dock (window transparent; pill hugs centered icons) */
+window#waybar.dock {
+    background: transparent;
+    border: none;
+}
+
+window#waybar.dock .modules-center {
+    background: rgba(22, 26, 38, 0.80);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 18px;
+    padding: 4px 10px;
+}
+
+window#waybar.dock #custom-dock-launcher,
+window#waybar.dock #custom-dock-term,
+window#waybar.dock #custom-dock-browser,
+window#waybar.dock #custom-dock-files,
+window#waybar.dock #custom-dock-editor,
+window#waybar.dock #custom-dock-sandbox,
+window#waybar.dock #custom-dock-power {
+    font-family: "JetBrainsMono Nerd Font", sans-serif;
+    font-size: 19px;
+    color: #e6ecf5;
+    padding: 4px 10px;
+    border-radius: 12px;
+    transition: background 140ms ease, color 140ms ease;
+}
+
+window#waybar.dock #custom-dock-launcher:hover,
+window#waybar.dock #custom-dock-term:hover,
+window#waybar.dock #custom-dock-browser:hover,
+window#waybar.dock #custom-dock-files:hover,
+window#waybar.dock #custom-dock-editor:hover,
+window#waybar.dock #custom-dock-sandbox:hover {
+    background: rgba(125, 196, 228, 0.18);
+    color: #7dc4e4;
+}
+
+window#waybar.dock #custom-dock-power:hover {
+    background: rgba(243, 139, 168, 0.20);
+    color: #f38ba8;
+}
+
+window#waybar.dock #custom-dock-sep {
+    color: rgba(255, 255, 255, 0.18);
+    padding: 0 2px;
+}
+
+window#waybar.dock #taskbar button {
+    padding: 4px 7px;
+    border-radius: 10px;
+    border-bottom: 2px solid transparent;
+    transition: background 140ms ease, border-color 140ms ease;
+}
+
+window#waybar.dock #taskbar button:hover {
+    background: rgba(255, 255, 255, 0.10);
+}
+
+window#waybar.dock #taskbar button.active {
+    background: rgba(125, 196, 228, 0.15);
+    border-bottom: 2px solid #7dc4e4;
+}

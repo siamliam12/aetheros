@@ -1,0 +1,4 @@
+# Extra packages for the VMware / Virtual Machine edition
+open-vm-tools
+gtkmm3
+xf86-input-vmmouse

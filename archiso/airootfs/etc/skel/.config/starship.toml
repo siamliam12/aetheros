@@ -1,0 +1,45 @@
+# AetherOS Starship prompt — minimal, fast, ice-blue slate accent
+
+format = """
+$directory$git_branch$git_status$python$rust$c$cmd_duration
+$character"""
+
+add_newline = true
+
+[character]
+success_symbol = "[❯](bold #7dc4e4)"
+error_symbol   = "[❯](bold #f38ba8)"
+
+[directory]
+style = "bold #e6ecf5"
+truncation_length = 4
+truncation_symbol = "…/"
+
+[git_branch]
+symbol = " "
+style = "bold #8b95ad"
+format = "[$symbol$branch]($style) "
+
+[git_status]
+style = "#f5c26b"
+format = "[$all_status$ahead_behind]($style) "
+
+[python]
+symbol = " "
+style = "#94e2d5"
+format = "[${symbol}${pyenv_prefix}(${version} )(\\($virtualenv\\) )]($style)"
+
+[rust]
+symbol = " "
+style = "#f5a97f"
+format = "[$symbol($version )]($style)"
+
+[c]
+symbol = " "
+style = "#7dc4e4"
+format = "[$symbol($version )]($style)"
+
+[cmd_duration]
+min_time = 2000
+style = "#8b95ad"
+format = "[took $duration]($style)"

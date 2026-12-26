@@ -1,0 +1,4 @@
+# Extra packages for the Primary OS / Dual-Boot Installer edition
+os-prober
+ntfs-3g
+grub

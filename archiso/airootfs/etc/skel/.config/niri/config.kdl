@@ -1,0 +1,218 @@
+// AetherOS Niri configuration
+// Scrollable Wayland compositor tuned for Lenovo IdeaPad 320 (Core i3, Intel iGPU)
+
+input {
+    keyboard {
+        xkb {
+            layout "us"
+        }
+        repeat-delay 250
+        repeat-rate 35
+    }
+
+    touchpad {
+        tap
+        dwt
+        natural-scroll
+        accel-profile "adaptive"
+        accel-speed 0.15
+        scroll-method "two-finger"
+    }
+
+    mouse {
+        accel-profile "flat"
+    }
+
+    focus-follows-mouse max-scroll-amount="0%"
+}
+
+layout {
+    gaps 10
+    center-focused-column "never"
+
+    preset-column-widths {
+        proportion 0.33333
+        proportion 0.5
+        proportion 0.66667
+        proportion 0.95
+    }
+
+    default-column-width { proportion 0.5; }
+
+    focus-ring {
+        width 2
+        active-color "#7dc4e4"
+        inactive-color "#2b3245"
+    }
+
+    border {
+        off
+    }
+
+    // Soft, GPU-light shadow suitable for Intel integrated graphics
+    shadow {
+        on
+        softness 22
+        spread 3
+        offset x=0 y=6
+        color "#00000055"
+    }
+
+    struts {
+        top 0
+        bottom 0
+        left 0
+        right 0
+    }
+}
+
+// Remove or comment out the line below if you want close/minimize/maximize titlebar buttons on GTK apps.
+prefer-no-csd
+
+screenshot-path "~/Pictures/Screenshots/aether-%Y-%m-%d_%H-%M-%S.png"
+
+// Buttery macOS-style sliding spring animations
+animations {
+    workspace-switch {
+        spring damping-ratio=0.92 stiffness=900 epsilon=0.0001
+    }
+    horizontal-view-movement {
+        spring damping-ratio=0.90 stiffness=780 epsilon=0.0001
+    }
+    window-movement {
+        spring damping-ratio=0.92 stiffness=850 epsilon=0.0001
+    }
+    window-resize {
+        spring damping-ratio=0.95 stiffness=900 epsilon=0.0001
+    }
+    window-open {
+        duration-ms 190
+        curve "ease-out-cubic"
+    }
+    window-close {
+        duration-ms 140
+        curve "ease-out-quad"
+    }
+    overview-open-close {
+        spring damping-ratio=0.95 stiffness=950 epsilon=0.0001
+    }
+}
+
+// Rounded macOS-style window geometry
+window-rule {
+    geometry-corner-radius 12
+    clip-to-geometry true
+}
+
+// Slightly translucent terminal for dark glass aesthetic
+window-rule {
+    match app-id=r#"^kitty$"#
+    opacity 0.94
+}
+
+// Floating utility dialogs
+window-rule {
+    match app-id=r#"^(pavucontrol|nm-connection-editor|nwg-look)$"#
+    open-floating true
+}
+
+window-rule {
+    match title=r#"^(Open File|Save File|Preferences)$"#
+    open-floating true
+}
+
+// Rootless X11 apps via xwayland-satellite (Ghidra, matplotlib Tk, legacy tools)
+xwayland-satellite {
+    path "xwayland-satellite"
+}
+
+// Start desktop shell layer cleanly
+spawn-at-startup "sh" "-c" "exec waybar -c \"$HOME/.config/waybar/config-top.jsonc\" -s \"$HOME/.config/waybar/style.css\""
+spawn-at-startup "sh" "-c" "exec waybar -c \"$HOME/.config/waybar/config-dock.jsonc\" -s \"$HOME/.config/waybar/style.css\""
+spawn-at-startup "swaync"
+spawn-at-startup "hypridle"
+spawn-at-startup "/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1"
+spawn-at-startup "sh" "-c" "wl-paste --type text --watch cliphist store"
+spawn-at-startup "sh" "-c" "wl-paste --type image --watch cliphist store"
+spawn-at-startup "sh" "-c" "if [ -f /usr/share/aetheros/wallpapers/aether-slate.png ]; then exec swaybg -i /usr/share/aetheros/wallpapers/aether-slate.png -m fill; elif [ -f /usr/local/share/aetheros/wallpapers/aether-slate.png ]; then exec swaybg -i /usr/local/share/aetheros/wallpapers/aether-slate.png -m fill; else exec swaybg -c '#12151e'; fi"
+
+hotkey-overlay {
+    skip-at-startup
+}
+
+binds {
+    // Spotlight-like launcher & core apps
+    Mod+Space { spawn "fuzzel"; }
+    Mod+Return { spawn "kitty"; }
+    Mod+B { spawn "chromium"; }
+    Mod+E { spawn "thunar"; }
+    Mod+N { spawn "swaync-client" "-t" "-sw"; }
+    Mod+V { spawn "sh" "-c" "cliphist list | fuzzel --dmenu | cliphist decode | wl-copy"; }
+    Mod+Escape { spawn "aether-power"; }
+    Mod+Shift+Slash { show-hotkey-overlay; }
+
+    // Window & Overview (Mission Control feel)
+    Mod+O repeat=false { toggle-overview; }
+    Mod+Q repeat=false { close-window; }
+    Mod+R { switch-preset-column-width; }
+    Mod+Shift+R { switch-preset-window-height; }
+    Mod+F { maximize-column; }
+    Mod+Shift+F { fullscreen-window; }
+    Mod+C { center-column; }
+    Mod+T { toggle-window-floating; }
+
+    // Focus navigation (vim + arrows)
+    Mod+H { focus-column-left; }
+    Mod+J { focus-window-down; }
+    Mod+K { focus-window-up; }
+    Mod+L { focus-column-right; }
+    Mod+Left  { focus-column-left; }
+    Mod+Down  { focus-window-down; }
+    Mod+Up    { focus-window-up; }
+    Mod+Right { focus-column-right; }
+
+    // Move columns/windows
+    Mod+Shift+H { move-column-left; }
+    Mod+Shift+J { move-window-down; }
+    Mod+Shift+K { move-window-up; }
+    Mod+Shift+L { move-column-right; }
+
+    // Consume / expel windows within columns
+    Mod+BracketLeft  { consume-or-expel-window-left; }
+    Mod+BracketRight { consume-or-expel-window-right; }
+
+    // Workspaces
+    Mod+1 { focus-workspace 1; }
+    Mod+2 { focus-workspace 2; }
+    Mod+3 { focus-workspace 3; }
+    Mod+4 { focus-workspace 4; }
+    Mod+5 { focus-workspace 5; }
+    Mod+Shift+1 { move-column-to-workspace 1; }
+    Mod+Shift+2 { move-column-to-workspace 2; }
+    Mod+Shift+3 { move-column-to-workspace 3; }
+    Mod+Shift+4 { move-column-to-workspace 4; }
+    Mod+Shift+5 { move-column-to-workspace 5; }
+
+    // Smooth horizontal wheel scrolling
+    Mod+WheelScrollDown cooldown-ms=150 { focus-workspace-down; }
+    Mod+WheelScrollUp   cooldown-ms=150 { focus-workspace-up; }
+    Mod+WheelScrollRight { focus-column-right; }
+    Mod+WheelScrollLeft  { focus-column-left; }
+
+    // Screenshots
+    Mod+Shift+S { screenshot; }
+    Print { screenshot-screen; }
+    Alt+Print { screenshot-window; }
+
+    // Audio & brightness (IdeaPad 320 Fn keys)
+    XF86AudioRaiseVolume allow-when-locked=true { spawn "wpctl" "set-volume" "-l" "1.0" "@DEFAULT_AUDIO_SINK@" "5%+"; }
+    XF86AudioLowerVolume allow-when-locked=true { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%-"; }
+    XF86AudioMute        allow-when-locked=true { spawn "wpctl" "set-mute" "@DEFAULT_AUDIO_SINK@" "toggle"; }
+    XF86AudioMicMute     allow-when-locked=true { spawn "wpctl" "set-mute" "@DEFAULT_AUDIO_SOURCE@" "toggle"; }
+    XF86MonBrightnessUp   allow-when-locked=true { spawn "brightnessctl" "set" "+5%"; }
+    XF86MonBrightnessDown allow-when-locked=true { spawn "brightnessctl" "set" "5%-"; }
+
+    // Lock screen (Mod+Ctrl+Q since Mod+L focuses right column)
+    Mod+Ctrl+Q { spawn "hyprlock"; }
+    Mod+Shift+E { quit; }
+}
